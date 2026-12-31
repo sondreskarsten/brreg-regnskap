@@ -38,7 +38,7 @@ import base64
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import fitz  # type: ignore[import-untyped]
 import requests  # type: ignore[import-untyped]
@@ -109,11 +109,13 @@ class GeminiResult:
 
     @property
     def split_page(self) -> int:
-        return cast("int", self.raw_json.get("split", {}).get("brreg_last_page", 0))
+        last_page: int = self.raw_json.get("split", {}).get("brreg_last_page", 0)
+        return last_page
 
     @property
     def meta(self) -> dict[str, Any]:
-        return cast("dict[str, Any]", self.raw_json.get("meta", {}))
+        meta: dict[str, Any] = self.raw_json.get("meta", {})
+        return meta
 
     @property
     def brreg(self) -> dict[str, Any] | None:
@@ -125,15 +127,18 @@ class GeminiResult:
 
     @property
     def notes(self) -> dict[str, Any]:
-        return cast("dict[str, Any]", self.raw_json.get("note_flags", {}))
+        flags: dict[str, Any] = self.raw_json.get("note_flags", {})
+        return flags
 
     @property
     def noter(self) -> list[dict[str, Any]]:
-        return cast("list[dict[str, Any]]", self.raw_json.get("noter", []))
+        noter: list[dict[str, Any]] = self.raw_json.get("noter", [])
+        return noter
 
     @property
     def revisjon(self) -> dict[str, Any]:
-        return cast("dict[str, Any]", self.raw_json.get("revisjon", {}))
+        revisjon: dict[str, Any] = self.raw_json.get("revisjon", {})
+        return revisjon
 
     def to_flat_row(self, section: str = "company") -> dict[str, Any]:
         src = self.company if section == "company" else self.brreg
@@ -243,10 +248,10 @@ class GeminiExtractor:
             timeout=60,
         )
         resp.raise_for_status()
-        return cast(
-            "list[dict[str, Any]]",
-            json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"]),
+        parsed: list[dict[str, Any]] = json.loads(
+            resp.json()["candidates"][0]["content"]["parts"][0]["text"],
         )
+        return parsed
 
     def extract_pdf(self, pdf_bytes: bytes, orgnr: str, year: int,
                     manifest: list[dict[str, Any]] | None = None) -> GeminiResult:

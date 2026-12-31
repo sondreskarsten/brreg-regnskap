@@ -21,7 +21,7 @@ import contextlib
 import os
 import uuid
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any
 
 import fsspec  # type: ignore[import-untyped]
 
@@ -289,11 +289,11 @@ class GCSNativeBackend(StorageBackend):
         blob = self._bucket().blob(blob_name)
         if not blob.exists():
             raise FileNotFoundError(f"No such file: {path}")
-        return cast("bytes", blob.download_as_bytes())
+        return bytes(blob.download_as_bytes())
 
     def exists(self, path: str) -> bool:
         blob_name = self._to_blob_name(path)
-        return cast("bool", self._bucket().blob(blob_name).exists())
+        return bool(self._bucket().blob(blob_name).exists())
 
     def list_dir(self, prefix: str) -> list[str]:
         blob_prefix = self._to_blob_name(prefix)
@@ -315,7 +315,8 @@ class GCSNativeBackend(StorageBackend):
         blob_name = self._to_blob_name(path)
         blob = self._bucket().blob(blob_name)
         blob.reload()
-        return cast("datetime | None", blob.updated)
+        updated: datetime | None = blob.updated
+        return updated
 
     def rename(self, src: str, dst: str) -> None:
         src_name = self._to_blob_name(src)
