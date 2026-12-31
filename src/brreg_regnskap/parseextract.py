@@ -78,7 +78,7 @@ class ParseExtractClient:
             return self.extract_bytes(f.read(), filename=path.rsplit("/", 1)[-1])
 
     def _poll_job(self, job_id: str) -> list[str]:
-        for _attempt in range(self._max_poll_attempts):
+        for _ in range(self._max_poll_attempts):
             time.sleep(self._poll_interval)
             resp = requests.get(
                 f"{self._base_url}/fetchoutput?job_id={job_id}",
