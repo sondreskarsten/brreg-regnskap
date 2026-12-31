@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 _AMOUNT_RE = re.compile(r"(-?\d[\d\s\xa0]{2,})")
 _SEPARATORS = re.compile(r"[\s\xa0]")
@@ -169,7 +170,9 @@ def _find_section_boundaries(text: str) -> dict[str, int]:
     return boundaries
 
 
-def _extract_section(text: str, start: int, end: int) -> dict[str, tuple[float | None, float | None]]:
+def _extract_section(
+    text: str, start: int, end: int
+) -> dict[str, tuple[float | None, float | None]]:
     chunk = text[start:end]
     items: dict[str, tuple[float | None, float | None]] = {}
 
@@ -220,10 +223,7 @@ def _extract_section(text: str, start: int, end: int) -> dict[str, tuple[float |
 
 
 def extract_regnskap(orgnr: str, year: int, pages: list[str] | str) -> RegnskapExtraction:
-    if isinstance(pages, list):
-        full = "\n\n".join(pages)
-    else:
-        full = pages
+    full = "\n\n".join(pages) if isinstance(pages, list) else pages
 
     result = RegnskapExtraction(orgnr=orgnr, year=year)
     boundaries = _find_section_boundaries(full)
@@ -255,7 +255,7 @@ def extract_regnskap(orgnr: str, year: int, pages: list[str] | str) -> RegnskapE
     return result
 
 
-def regnskap_to_row(extraction: RegnskapExtraction) -> dict:
+def regnskap_to_row(extraction: RegnskapExtraction) -> dict[str, Any]:
     row = {
         "orgnr": extraction.orgnr,
         "year": extraction.year,

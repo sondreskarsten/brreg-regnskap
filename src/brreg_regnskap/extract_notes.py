@@ -20,6 +20,7 @@ Environment:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import os
@@ -27,18 +28,21 @@ import sys
 import time
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from brreg_regnskap.config import Settings
 from brreg_regnskap.note_extraction import NoteExtraction, extract_notes, extractions_to_rows
-from brreg_regnskap.regnskap_extraction import RegnskapExtraction, extract_regnskap, regnskap_to_row
 from brreg_regnskap.parseextract import ParseExtractClient, ParseExtractError
+from brreg_regnskap.regnskap_extraction import RegnskapExtraction, extract_regnskap, regnskap_to_row
 from brreg_regnskap.storage import StorageBackend
 
 
-def _load_existing(storage: StorageBackend, settings: Settings, orgnr: str, year: int) -> NoteExtraction | None:
+def _load_existing(
+    storage: StorageBackend, settings: Settings, orgnr: str, year: int
+) -> NoteExtraction | None:
     path = settings.notes_json_path(orgnr, year)
     if not storage.exists(path):
         return None
@@ -50,25 +54,39 @@ def _load_existing(storage: StorageBackend, settings: Settings, orgnr: str, year
     return NoteExtraction(**{**data, "note_excerpts": excerpts})
 
 
-def _save_extraction(storage: StorageBackend, settings: Settings, extraction: NoteExtraction) -> None:
+def _save_extraction(
+    storage: StorageBackend, settings: Settings, extraction: NoteExtraction
+) -> None:
     path = settings.notes_json_path(extraction.orgnr, extraction.year)
     d = asdict(extraction)
-    d["note_excerpts"] = "\n---\n".join(extraction.note_excerpts) if extraction.note_excerpts else None
-    storage.write_bytes(path, json.dumps(d, ensure_ascii=False, indent=2, default=str).encode("utf-8"))
+    d["note_excerpts"] = (
+        "\n---\n".join(extraction.note_excerpts) if extraction.note_excerpts else None
+    )
+    storage.write_bytes(
+        path, json.dumps(d, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    )
 
 
-def _save_ocr(storage: StorageBackend, settings: Settings, orgnr: str, year: int, pages: list[str]) -> None:
+def _save_ocr(
+    storage: StorageBackend, settings: Settings, orgnr: str, year: int, pages: list[str]
+) -> None:
     path = settings.regnskap_ocr_path(orgnr, year)
     text = "\n\n---PAGE BREAK---\n\n".join(pages)
     storage.write_bytes(path, text.encode("utf-8"))
 
 
-def _save_regnskap(storage: StorageBackend, settings: Settings, extraction: RegnskapExtraction) -> None:
+def _save_regnskap(
+    storage: StorageBackend, settings: Settings, extraction: RegnskapExtraction
+) -> None:
     path = settings.regnskap_items_path(extraction.orgnr, extraction.year)
-    storage.write_bytes(path, json.dumps(regnskap_to_row(extraction), ensure_ascii=False, indent=2).encode("utf-8"))
+    storage.write_bytes(
+        path, json.dumps(regnskap_to_row(extraction), ensure_ascii=False, indent=2).encode("utf-8")
+    )
 
 
-def _load_regnskap(storage: StorageBackend, settings: Settings, orgnr: str, year: int) -> RegnskapExtraction | None:
+def _load_regnskap(
+    storage: StorageBackend, settings: Settings, orgnr: str, year: int
+) -> RegnskapExtraction | None:
     path = settings.regnskap_items_path(orgnr, year)
     if not storage.exists(path):
         return None
@@ -92,7 +110,9 @@ def _load_regnskap(storage: StorageBackend, settings: Settings, orgnr: str, year
     )
 
 
-def _download_pdf(storage: StorageBackend, settings: Settings, orgnr: str, year: int) -> bytes | None:
+def _download_pdf(
+    storage: StorageBackend, settings: Settings, orgnr: str, year: int
+) -> bytes | None:
     for version in [1, 2, 3]:
         path = settings.regnskap_pdf_path(orgnr, year, version)
         if storage.exists(path):
@@ -111,10 +131,8 @@ def _list_available_years(storage: StorageBackend, settings: Settings, orgnr: st
         name = entry.rsplit("/", 1)[-1]
         if name.startswith("aarsregnskap_") and name.endswith(".pdf"):
             yr_str = name.replace("aarsregnskap_", "").replace(".pdf", "").split("_")[0]
-            try:
+            with contextlib.suppress(ValueError):
                 years.add(int(yr_str))
-            except ValueError:
-                pass
     return sorted(years)
 
 
@@ -130,9 +148,9 @@ def _consolidate(storage: StorageBackend, settings: Settings,
                          [regnskap_to_row(r) for r in regnskap_results], key_cols=("orgnr", "year"))
 
 
-def _consolidate_one(storage: StorageBackend, path: str, new_rows: list[dict],
+def _consolidate_one(storage: StorageBackend, path: str, new_rows: list[dict[str, Any]],
                      key_cols: tuple[str, ...]) -> None:
-    existing_rows: list[dict] = []
+    existing_rows: list[dict[str, Any]] = []
     if storage.exists(path):
         raw = storage.read_bytes(path)
         existing = pq.read_table(io.BytesIO(raw))
@@ -147,7 +165,7 @@ def _consolidate_one(storage: StorageBackend, path: str, new_rows: list[dict],
 
     existing_rows.sort(key=lambda r: tuple(r.get(k, "") for k in key_cols))
 
-    all_keys = set()
+    all_keys: set[str] = set()
     for row in existing_rows:
         all_keys.update(row.keys())
     for row in existing_rows:
@@ -264,7 +282,11 @@ def main() -> None:
     if args.orgnrs:
         orgnrs = [o.strip() for o in args.orgnrs.split(",")]
     elif args.orgnrs_file:
-        orgnrs = [l.strip() for l in Path(args.orgnrs_file).read_text().strip().split("\n") if l.strip()]
+        orgnrs = [
+            line.strip()
+            for line in Path(args.orgnrs_file).read_text().strip().split("\n")
+            if line.strip()
+        ]
 
     if not orgnrs:
         print("No orgnrs specified", file=sys.stderr)
@@ -288,7 +310,7 @@ def main() -> None:
         print(f"Saved {len(rows)} rows to {args.output}", file=sys.stderr)
 
     combined = []
-    for n, r in zip(note_results, regnskap_results):
+    for n, r in zip(note_results, regnskap_results, strict=False):
         row = {**asdict(n), **regnskap_to_row(r)}
         row["note_excerpts"] = "\n---\n".join(n.note_excerpts) if n.note_excerpts else None
         combined.append(row)

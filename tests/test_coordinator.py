@@ -14,7 +14,12 @@ from brreg_regnskap.storage import StorageBackend
 
 def _json_for(year: int, journalnr: str = "JNR1") -> bytes:
     return json.dumps(
-        [{"journalnr": journalnr, "regnskapsperiode": {"fraDato": f"{year}-01-01", "tilDato": f"{year}-12-31"}}]
+        [
+            {
+                "journalnr": journalnr,
+                "regnskapsperiode": {"fraDato": f"{year}-01-01", "tilDato": f"{year}-12-31"},
+            }
+        ]
     ).encode()
 
 

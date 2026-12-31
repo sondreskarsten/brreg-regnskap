@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 from brreg_regnskap import sync_engine
 from brreg_regnskap.config import Settings
 from brreg_regnskap.sync_engine import SyncEngine

@@ -44,7 +44,7 @@ def connect(
 
     if gcs:
         if key_file:
-            creds = service_account.Credentials.from_service_account_file(
+            creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
                 key_file, scopes=["https://www.googleapis.com/auth/cloud-platform"]
             )
         else:

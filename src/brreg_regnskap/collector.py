@@ -18,9 +18,10 @@ import json
 import os
 import time
 from collections import deque
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
-import pyarrow.parquet as pq
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import structlog
 from tenacity import (
     retry,
@@ -34,8 +35,12 @@ from brreg_regnskap.api.regnskapsregisteret import (
     BrregRateLimitError,
     RegnskapsregisteretClient,
 )
-from brreg_regnskap.config import Settings
 from brreg_regnskap.storage import StorageBackend
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from brreg_regnskap.config import Settings
 
 logger = structlog.get_logger()
 
@@ -68,7 +73,7 @@ class Collector:
         self._task_index = int(os.environ.get("CLOUD_RUN_TASK_INDEX", "0"))
         self._task_count = max(1, int(os.environ.get("CLOUD_RUN_TASK_COUNT", "1")))
 
-    async def run(self) -> dict[str, int]:
+    async def run(self) -> dict[str, int | float]:
         self._storage.check_credentials()
 
         if not self._storage.exists(self._settings.work_list_path):
@@ -86,7 +91,9 @@ class Collector:
         shard_len = len(shard)
         cursor = self._load_cursor()
         if cursor >= shard_len:
-            logger.info("shard_exhausted", task=self._task_index, cursor=cursor, shard_len=shard_len)
+            logger.info(
+                "shard_exhausted", task=self._task_index, cursor=cursor, shard_len=shard_len
+            )
             return dict(self._stats)
 
         orgnr_col = work.column("orgnr")
@@ -185,14 +192,20 @@ class Collector:
         self._pdf_success_times.append(time.monotonic())
         self._collected_orgnrs.add(orgnr)
 
-    async def _throttled(self, coro_fn, *args, limiter: AdaptiveLimiter, **kwargs):
+    async def _throttled(
+        self,
+        coro_fn: Callable[..., Awaitable[Any]],
+        *args: Any,
+        limiter: AdaptiveLimiter,
+        **kwargs: Any,
+    ) -> Any:
         @retry(
             retry=retry_if_exception(_is_retryable),
             wait=wait_exponential_jitter(initial=1, max=60, jitter=2),
             stop=stop_after_attempt(self._settings.max_retries),
             reraise=True,
         )
-        async def _inner():
+        async def _inner() -> Any:
             async with self._semaphore:
                 await limiter.acquire()
                 try:
@@ -213,7 +226,7 @@ class Collector:
     def _put(self, rel: str, data: bytes) -> None:
         self._storage.write_bytes(f"{self._settings.holding_prefix}/{rel}", data)
 
-    def _load_work_list(self):
+    def _load_work_list(self) -> Any:
         raw = self._storage.read_bytes(self._settings.work_list_path)
         import pyarrow as pa
 

@@ -21,6 +21,7 @@ import contextlib
 import os
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 import fsspec  # type: ignore[import-untyped]
 
@@ -244,21 +245,23 @@ class GCSNativeBackend(StorageBackend):
         self._bucket_name = parts[0]
         self._prefix = parts[1] if len(parts) > 1 else ""
         self._fs = None
-        self._client = None
+        self._client: Any = None
 
-    def _get_client(self):
+    def _get_client(self) -> Any:
         if self._client is None:
-            from google.cloud import storage as gcs_storage
+            from google.cloud import storage as gcs_storage  # type: ignore[import-untyped]
             creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
             if creds_path:
                 from google.oauth2 import service_account
-                creds = service_account.Credentials.from_service_account_file(creds_path)
+                creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
+                    creds_path
+                )
                 self._client = gcs_storage.Client(credentials=creds, project=creds.project_id)
             else:
                 self._client = gcs_storage.Client()
         return self._client
 
-    def _bucket(self):
+    def _bucket(self) -> Any:
         return self._get_client().bucket(self._bucket_name)
 
     def _to_blob_name(self, path: str) -> str:
@@ -286,11 +289,11 @@ class GCSNativeBackend(StorageBackend):
         blob = self._bucket().blob(blob_name)
         if not blob.exists():
             raise FileNotFoundError(f"No such file: {path}")
-        return blob.download_as_bytes()
+        return cast("bytes", blob.download_as_bytes())
 
     def exists(self, path: str) -> bool:
         blob_name = self._to_blob_name(path)
-        return self._bucket().blob(blob_name).exists()
+        return cast("bool", self._bucket().blob(blob_name).exists())
 
     def list_dir(self, prefix: str) -> list[str]:
         blob_prefix = self._to_blob_name(prefix)
@@ -312,7 +315,7 @@ class GCSNativeBackend(StorageBackend):
         blob_name = self._to_blob_name(path)
         blob = self._bucket().blob(blob_name)
         blob.reload()
-        return blob.updated
+        return cast("datetime | None", blob.updated)
 
     def rename(self, src: str, dst: str) -> None:
         src_name = self._to_blob_name(src)

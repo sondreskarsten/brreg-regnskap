@@ -50,12 +50,12 @@ Usage:
 from __future__ import annotations
 
 import io
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
-from google.cloud import storage as gcs_storage
-
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from google.cloud import storage as gcs_storage  # type: ignore[import-untyped]
 
 MANIFEST_SCHEMA = pa.schema([
     pa.field("pdf_sha256_prefix", pa.string(), nullable=False),
@@ -183,11 +183,11 @@ REVISJON_SCHEMA = pa.schema([
 
 
 def _collection_partition() -> tuple[str, str]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return now.strftime("%Y-%m-%d"), now.strftime("%H%M%S")
 
 
-def _safe_int(v) -> int | None:
+def _safe_int(v: Any) -> int | None:
     if v is None:
         return None
     try:
@@ -196,7 +196,7 @@ def _safe_int(v) -> int | None:
         return None
 
 
-def _safe_float(v) -> float | None:
+def _safe_float(v: Any) -> float | None:
     if v is None:
         return None
     try:
@@ -214,15 +214,20 @@ class ExtractionStore:
         self._prefix = "/".join(base_path.split("/")[3:])
         self._bucket = self._gcs.bucket(self._bucket_name)
 
-    def _write_parquet(self, section: str, table: pa.Table, cdate: str, ctime: str):
-        path = f"{self._prefix}/{section}/collection_date={cdate}/collection_time={ctime}/{section}.parquet"
+    def _write_parquet(self, section: str, table: pa.Table, cdate: str, ctime: str) -> str:
+        path = (
+            f"{self._prefix}/{section}/collection_date={cdate}/"
+            f"collection_time={ctime}/{section}.parquet"
+        )
         buf = io.BytesIO()
         pq.write_table(table, buf, compression="zstd")
         blob = self._bucket.blob(path)
         blob.upload_from_string(buf.getvalue(), content_type="application/octet-stream")
         return f"gs://{self._bucket_name}/{path}"
 
-    def write_manifests(self, records: list[dict], cdate: str | None = None, ctime: str | None = None) -> str:
+    def write_manifests(
+        self, records: list[dict[str, Any]], cdate: str | None = None, ctime: str | None = None
+    ) -> str:
         if cdate is None or ctime is None:
             cdate, ctime = _collection_partition()
         rows = []
@@ -260,12 +265,14 @@ class ExtractionStore:
         table = pa.Table.from_pylist(rows, schema=MANIFEST_SCHEMA)
         return self._write_parquet("manifests", table, cdate, ctime)
 
-    def write_brreg_financials(self, records: list[dict], cdate: str | None = None, ctime: str | None = None) -> str:
+    def write_brreg_financials(
+        self, records: list[dict[str, Any]], cdate: str | None = None, ctime: str | None = None
+    ) -> str:
         if cdate is None or ctime is None:
             cdate, ctime = _collection_partition()
         rows = []
         for r in records:
-            row = {"collection_date": cdate, "collection_time": ctime}
+            row: dict[str, Any] = {"collection_date": cdate, "collection_time": ctime}
             for field in BRREG_FINANCIALS_SCHEMA:
                 name = field.name
                 if name in ("collection_date", "collection_time"):
@@ -281,7 +288,9 @@ class ExtractionStore:
         table = pa.Table.from_pylist(rows, schema=BRREG_FINANCIALS_SCHEMA)
         return self._write_parquet("brreg_financials", table, cdate, ctime)
 
-    def write_noter(self, records: list[dict], cdate: str | None = None, ctime: str | None = None) -> str:
+    def write_noter(
+        self, records: list[dict[str, Any]], cdate: str | None = None, ctime: str | None = None
+    ) -> str:
         if cdate is None or ctime is None:
             cdate, ctime = _collection_partition()
         import json as _json
@@ -290,34 +299,46 @@ class ExtractionStore:
             raw_amounts = r.get("raw_amounts", r.get("amounts", {}))
             sub_tables = r.get("sub_tables")
             page_refs = r.get("page_refs")
-            rows.append({
-                "pdf_sha256_prefix": r.get("pdf_sha256_prefix", ""),
-                "orgnr": r.get("orgnr", ""),
-                "year": r.get("year"),
-                "note_nr": str(r.get("nr", r.get("note_nr", ""))) if r.get("nr") is not None or r.get("note_nr") is not None else None,
-                "tittel": r.get("tittel"),
-                "note_type": r.get("type", r.get("note_type")),
-                "has_table": r.get("has_table"),
-                "page_refs": _json.dumps(page_refs, ensure_ascii=False) if isinstance(page_refs, list) else page_refs,
-                "raw_amounts_json": _json.dumps(raw_amounts, ensure_ascii=False) if isinstance(raw_amounts, dict) else None,
-                "raw_text": r.get("raw_text"),
-                "sub_tables_json": _json.dumps(sub_tables, ensure_ascii=False) if isinstance(sub_tables, list) else None,
-                "extraction_model": r.get("extraction_model"),
-                "extraction_cost_usd": _safe_float(r.get("extraction_cost_usd")),
-                "input_tokens": _safe_int(r.get("input_tokens")),
-                "output_tokens": _safe_int(r.get("output_tokens")),
-                "collection_date": cdate,
-                "collection_time": ctime,
-            })
+            rows.append(
+                {
+                    "pdf_sha256_prefix": r.get("pdf_sha256_prefix", ""),
+                    "orgnr": r.get("orgnr", ""),
+                    "year": r.get("year"),
+                    "note_nr": str(r.get("nr", r.get("note_nr", "")))
+                    if r.get("nr") is not None or r.get("note_nr") is not None
+                    else None,
+                    "tittel": r.get("tittel"),
+                    "note_type": r.get("type", r.get("note_type")),
+                    "has_table": r.get("has_table"),
+                    "page_refs": _json.dumps(page_refs, ensure_ascii=False)
+                    if isinstance(page_refs, list)
+                    else page_refs,
+                    "raw_amounts_json": _json.dumps(raw_amounts, ensure_ascii=False)
+                    if isinstance(raw_amounts, dict)
+                    else None,
+                    "raw_text": r.get("raw_text"),
+                    "sub_tables_json": _json.dumps(sub_tables, ensure_ascii=False)
+                    if isinstance(sub_tables, list)
+                    else None,
+                    "extraction_model": r.get("extraction_model"),
+                    "extraction_cost_usd": _safe_float(r.get("extraction_cost_usd")),
+                    "input_tokens": _safe_int(r.get("input_tokens")),
+                    "output_tokens": _safe_int(r.get("output_tokens")),
+                    "collection_date": cdate,
+                    "collection_time": ctime,
+                }
+            )
         table = pa.Table.from_pylist(rows, schema=NOTER_SCHEMA)
         return self._write_parquet("noter", table, cdate, ctime)
 
-    def write_note_flags(self, records: list[dict], cdate: str | None = None, ctime: str | None = None) -> str:
+    def write_note_flags(
+        self, records: list[dict[str, Any]], cdate: str | None = None, ctime: str | None = None
+    ) -> str:
         if cdate is None or ctime is None:
             cdate, ctime = _collection_partition()
         rows = []
         for r in records:
-            row = {"collection_date": cdate, "collection_time": ctime}
+            row: dict[str, Any] = {"collection_date": cdate, "collection_time": ctime}
             for field in NOTE_FLAGS_SCHEMA:
                 name = field.name
                 if name in ("collection_date", "collection_time"):
@@ -335,7 +356,9 @@ class ExtractionStore:
         table = pa.Table.from_pylist(rows, schema=NOTE_FLAGS_SCHEMA)
         return self._write_parquet("note_flags", table, cdate, ctime)
 
-    def write_revisjon(self, records: list[dict], cdate: str | None = None, ctime: str | None = None) -> str:
+    def write_revisjon(
+        self, records: list[dict[str, Any]], cdate: str | None = None, ctime: str | None = None
+    ) -> str:
         if cdate is None or ctime is None:
             cdate, ctime = _collection_partition()
         rows = []
@@ -355,7 +378,9 @@ class ExtractionStore:
         table = pa.Table.from_pylist(rows, schema=REVISJON_SCHEMA)
         return self._write_parquet("revisjon", table, cdate, ctime)
 
-    def manifest_from_classifier(self, classifier_output: dict, generell_info: dict | None = None) -> dict:
+    def manifest_from_classifier(
+        self, classifier_output: dict[str, Any], generell_info: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         doc = classifier_output.get("document", {})
         split = classifier_output.get("split", {})
         platform = classifier_output.get("platform", {})
@@ -392,7 +417,7 @@ class ExtractionStore:
         }
 
 
-def parse_generell_info(ocr_text: str) -> dict:
+def parse_generell_info(ocr_text: str) -> dict[str, Any]:
     """Parse structured fields from BRREG generell_info page OCR text.
 
     Uses regex patterns on full-page OCR text as a fallback method.
@@ -401,7 +426,7 @@ def parse_generell_info(ocr_text: str) -> dict:
     """
     import re
 
-    result = {}
+    result: dict[str, Any] = {}
 
     m = re.search(r'REGNSKAPSÅRET\s+(\d{4})', ocr_text)
     result["regnskapsaar"] = int(m.group(1)) if m else None
@@ -471,7 +496,7 @@ GENERELL_INFO_POSITIONS = {
 }
 
 
-def parse_generell_info_from_words(words: list[dict]) -> dict:
+def parse_generell_info_from_words(words: list[dict[str, Any]]) -> dict[str, Any]:
     """Parse generell_info using word-level bounding boxes from Cloud Vision.
 
     Args:
@@ -482,7 +507,9 @@ def parse_generell_info_from_words(words: list[dict]) -> dict:
         dict with parsed fields. All fields populated, None if not found.
     """
     def _words_at(y: int, x_min: int = 920, x_max: int = 1728, tol: int = 15) -> str:
-        hits = [w for w in words if abs(w["y0"] - y) < tol and w["x0"] >= x_min and w["x0"] <= x_max]
+        hits = [
+            w for w in words if abs(w["y0"] - y) < tol and w["x0"] >= x_min and w["x0"] <= x_max
+        ]
         hits.sort(key=lambda w: w["x0"])
         return " ".join(w["text"] for w in hits).strip()
 
@@ -494,7 +521,7 @@ def parse_generell_info_from_words(words: list[dict]) -> dict:
             return False
         return None
 
-    result = {}
+    result: dict[str, Any] = {}
 
     # Stable zone
     jn = _words_at(469, 920, 1200)
@@ -505,7 +532,9 @@ def parse_generell_info_from_words(words: list[dict]) -> dict:
 
     result["organisasjonsform"] = _words_at(602, 920, 1300) or None
     result["foretaksnavn"] = _words_at(635, 920, 1600) or None
-    result["forretningsadresse"] = ((_words_at(663, 920, 1600) or "") + " " + (_words_at(693, 920, 1200) or "")).strip() or None
+    result["forretningsadresse"] = (
+        (_words_at(663, 920, 1600) or "") + " " + (_words_at(693, 920, 1200) or "")
+    ).strip() or None
     result["periode_start"] = _words_at(799, 920, 1100) or None
     result["periode_slutt"] = _words_at(799, 1100, 1350) or None
 
@@ -515,7 +544,11 @@ def parse_generell_info_from_words(words: list[dict]) -> dict:
 
     m = next((w for w in words if "REGNSKAPSÅRET" in w.get("text", "")), None)
     if m:
-        year_words = [w for w in words if abs(w["y0"] - m["y0"]) < 10 and w["x0"] > m["x1"] and w["text"].isdigit()]
+        year_words = [
+            w
+            for w in words
+            if abs(w["y0"] - m["y0"]) < 10 and w["x0"] > m["x1"] and w["text"].isdigit()
+        ]
         result["regnskapsaar"] = int(year_words[0]["text"]) if year_words else None
     else:
         result["regnskapsaar"] = None
@@ -572,7 +605,7 @@ Rules:
 - Extract EVERY note visible in the pages.
 - Include notes from both the BRREG wrapper and company section if both are present.
 
-Return JSON only: {"noter": [...], "n_notes_found": <int>}"""
+Return JSON only: {"noter": [...], "n_notes_found": <int>}"""  # noqa: E501
 
 
 def extract_noter(
@@ -582,23 +615,23 @@ def extract_noter(
     *,
     credentials_path: str = "/mnt/project/sondreskarsten-d7d14-8486be2d085b.json",
     gemini_location: str = "europe-west1",
-) -> dict:
+) -> dict[str, Any]:
     import base64
     import hashlib
     import json
     import re
     import time
 
-    import fitz
-    import requests
-    from PIL import Image
+    import fitz  # type: ignore[import-untyped]
+    import requests  # type: ignore[import-untyped]
     from google.auth.transport.requests import Request
     from google.oauth2 import service_account
+    from PIL import Image
 
     from brreg_regnskap.page_classifier import build_manifest
 
-    EXTRACTOR_VERSION = "noter_v3"
-    MODEL = "gemini-2.5-flash"
+    extractor_version = "noter_v3"
+    model = "gemini-2.5-flash"
 
     with open(pdf_path, "rb") as f:
         pdf_bytes = f.read()
@@ -606,15 +639,15 @@ def extract_noter(
     pdf_hash = hashlib.sha256(pdf_bytes).hexdigest()[:16]
     manifest = build_manifest(pdf_bytes, orgnr=orgnr, year=year)
 
-    creds = service_account.Credentials.from_service_account_file(
+    creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
         credentials_path, scopes=["https://www.googleapis.com/auth/cloud-platform"])
     creds.refresh(Request())
     project_id = creds.project_id
     url = (f"https://{gemini_location}-aiplatform.googleapis.com/v1/"
            f"projects/{project_id}/locations/{gemini_location}/"
-           f"publishers/google/models/{MODEL}:generateContent")
+           f"publishers/google/models/{model}:generateContent")
 
-    def _gemini_call(parts, timeout=180):
+    def _gemini_call(parts: list[dict[str, Any]], timeout: int = 180) -> dict[str, Any]:
         if not creds.valid:
             creds.refresh(Request())
         body = {"contents": [{"role": "user", "parts": parts}],
@@ -627,14 +660,21 @@ def extract_noter(
         d = r.json()
         u = d.get("usageMetadata", {})
         c = d["candidates"][0]
-        return {"in_tok": u.get("promptTokenCount", 0), "out_tok": u.get("candidatesTokenCount", 0),
-                "cost": u.get("promptTokenCount", 0)/1e6*0.15 + u.get("candidatesTokenCount", 0)/1e6*0.60,
-                "raw": c["content"]["parts"][0]["text"], "finish_reason": c.get("finishReason", "")}
+        return {
+            "in_tok": u.get("promptTokenCount", 0),
+            "out_tok": u.get("candidatesTokenCount", 0),
+            "cost": u.get("promptTokenCount", 0) / 1e6 * 0.15
+            + u.get("candidatesTokenCount", 0) / 1e6 * 0.60,
+            "raw": c["content"]["parts"][0]["text"],
+            "finish_reason": c.get("finishReason", ""),
+        }
 
-    def _img_part(img_bytes):
-        return {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(img_bytes).decode()}}
+    def _img_part(img_bytes: bytes) -> dict[str, Any]:
+        return {
+            "inlineData": {"mimeType": "image/png", "data": base64.b64encode(img_bytes).decode()}
+        }
 
-    def _crop_to_png(img_bytes, x0, y0, x1, y1):
+    def _crop_to_png(img_bytes: bytes, x0: int, y0: int, x1: int, y1: int) -> bytes:
         pil = Image.open(io.BytesIO(img_bytes))
         cropped = pil.crop((x0, y0, x1, y1))
         buf = io.BytesIO()
@@ -653,7 +693,16 @@ def extract_noter(
 
     if p1_image:
         jn_crop = _crop_to_png(p1_image, 900, 455, 1250, 500)
-        jn_result = _gemini_call([_img_part(jn_crop), {"text": "Read the numbers from this image. Return only the digits and spaces, nothing else."}], timeout=30)
+        jn_result = _gemini_call(
+            [
+                _img_part(jn_crop),
+                {
+                    "text": "Read the numbers from this image. "
+                    "Return only the digits and spaces, nothing else."
+                },
+            ],
+            timeout=30,
+        )
         jn_raw = jn_result["raw"].strip()
         journalnr_cost = jn_result["cost"]
         m = re.search(r'(\d{4})\s*(\d{4,7})', jn_raw)
@@ -661,7 +710,10 @@ def extract_noter(
             journalnr = f"{m.group(1)}/{m.group(2)}"
 
         yr_crop = _crop_to_png(p1_image, 780, 370, 870, 420)
-        yr_result = _gemini_call([_img_part(yr_crop), {"text": "Read the 4-digit year. Return only the number."}], timeout=30)
+        yr_result = _gemini_call(
+            [_img_part(yr_crop), {"text": "Read the 4-digit year. Return only the number."}],
+            timeout=30,
+        )
         yr_raw = yr_result["raw"].strip()
         journalnr_cost += yr_result["cost"]
         m = re.search(r'(\d{4})', yr_raw)
@@ -672,9 +724,9 @@ def extract_noter(
         "orgnr": orgnr,
         "year": regnskapsaar,
         "journalnr": journalnr,
-        "extractor_version": EXTRACTOR_VERSION,
-        "extraction_model": MODEL,
-        "extraction_timestamp": datetime.now(timezone.utc).isoformat(),
+        "extractor_version": extractor_version,
+        "extraction_model": model,
+        "extraction_timestamp": datetime.now(UTC).isoformat(),
         "classifier_version": manifest["classifier"]["version"],
         "platform": manifest["platform"]["id"],
         "konsern_detected": manifest["konsern"]["detected"],

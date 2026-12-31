@@ -37,7 +37,10 @@ class Settings(BaseSettings):
 
     Optional:
         max_concurrent: Max simultaneous HTTP connections (default 5).
-        requests_per_second: Ceiling for the adaptive PDF limiter (default 2.0, at/below the kopi service clean rate from a Cloud Run egress IP). The limiter backs off on 429 and recovers slowly under a cooldown; this is an upper bound, not a fixed rate.
+        requests_per_second: Ceiling for the adaptive PDF limiter (default 2.0,
+            at/below the kopi service clean rate from a Cloud Run egress IP). The limiter
+            backs off on 429 and recovers slowly under a cooldown; this is an upper bound,
+            not a fixed rate.
         max_retries: Max retry attempts per failed request (default 5).
         checkpoint_interval: Save checkpoint every N entities processed (default 1000).
         max_runtime_minutes: Graceful shutdown after N minutes. 0 = unlimited (default 0).

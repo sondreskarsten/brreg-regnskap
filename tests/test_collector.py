@@ -14,7 +14,9 @@ from brreg_regnskap.config import Settings
 from brreg_regnskap.storage import StorageBackend
 
 
-def _write_work_list(storage: StorageBackend, settings: Settings, pairs: list[tuple[str, int]]) -> None:
+def _write_work_list(
+    storage: StorageBackend, settings: Settings, pairs: list[tuple[str, int]]
+) -> None:
     table = pa.table(
         {
             "orgnr": pa.array([p[0] for p in pairs], type=pa.string()),
