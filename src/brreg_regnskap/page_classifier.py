@@ -36,9 +36,10 @@ from __future__ import annotations
 import hashlib
 import io
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
-import fitz
+import fitz  # type: ignore[import-untyped]
 import numpy as np
 from PIL import Image
 
@@ -87,10 +88,30 @@ COMPANY_REVISJON_HEIGHTS = {2140, 2337}
 
 ACCURACY_REPORT = {
     "source_split": {"accuracy": 1.0, "n_pages": 808, "n_entities": 50, "method": "image_width"},
-    "brreg_type": {"accuracy": 0.96, "n_pages": 117, "n_entities": 20, "method": "positional_order"},
-    "platform_id": {"classified_frac": 0.70, "n_entities": 50, "method": "footer_avg_hash_hamming5"},
-    "has_table": {"accuracy": 0.88, "n_pages": 243, "n_entities": 20, "method": "zone_col_gap_detection", "note": "with generell_info carve-out"},
-    "company_revisjon_height": {"accuracy": 1.0, "n_pages": 6, "n_entities": 20, "method": "height_2140_2337"},
+    "brreg_type": {
+        "accuracy": 0.96,
+        "n_pages": 117,
+        "n_entities": 20,
+        "method": "positional_order",
+    },
+    "platform_id": {
+        "classified_frac": 0.70,
+        "n_entities": 50,
+        "method": "footer_avg_hash_hamming5",
+    },
+    "has_table": {
+        "accuracy": 0.88,
+        "n_pages": 243,
+        "n_entities": 20,
+        "method": "zone_col_gap_detection",
+        "note": "with generell_info carve-out",
+    },
+    "company_revisjon_height": {
+        "accuracy": 1.0,
+        "n_pages": 6,
+        "n_entities": 20,
+        "method": "height_2140_2337",
+    },
 }
 
 
@@ -152,7 +173,7 @@ def segment_page_zones(
     min_gap: int = 40,
     min_block: int = 15,
     col_gap_min: int = 40,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Segment a grayscale page image into table/title/text zones.
 
     Args:
@@ -227,9 +248,7 @@ def segment_page_zones(
         transitions = np.diff(ink_rows.astype(int))
         line_starts = np.where(transitions == 1)[0]
 
-        if len(col_gaps) >= 2:
-            label = "table"
-        elif len(col_gaps) == 1 and col_gaps[0] > 100:
+        if len(col_gaps) >= 2 or len(col_gaps) == 1 and col_gaps[0] > 100:
             label = "table"
         elif bh < 50 and len(col_gaps) == 0 and len(line_starts) <= 2:
             label = "title"
@@ -248,7 +267,9 @@ def segment_page_zones(
     return zones
 
 
-def build_manifest(pdf_bytes: bytes, orgnr: str | None = None, year: int | None = None) -> dict:
+def build_manifest(
+    pdf_bytes: bytes, orgnr: str | None = None, year: int | None = None
+) -> dict[str, Any]:
     """Build a complete page manifest from PDF bytes. Zero API calls.
 
     Returns a self-describing metadata envelope with keys:
@@ -336,7 +357,6 @@ def build_manifest(pdf_bytes: bytes, orgnr: str | None = None, year: int | None 
             has_table = False
 
         max_col_gaps = max((z["n_col_gaps"] for z in zones), default=0)
-        n_high_gap_zones = sum(1 for z in zones if z["n_col_gaps"] >= 5)
 
         if source == "company" and max_col_gaps >= 4:
             konsern_evidence.append({
@@ -370,10 +390,27 @@ def build_manifest(pdf_bytes: bytes, orgnr: str | None = None, year: int | None 
             "layers": {
                 "source_split": {"method": "image_width", "brreg_width": BRREG_WIDTH},
                 "brreg_type": {"method": "positional_order", "rules": BRREG_POSITIONAL_RULES},
-                "platform_id": {"method": "footer_avg_hash", "hamming_threshold": 5, "calibration": PLATFORM_HASH_CALIBRATION},
-                "zone_segmentation": {"method": "projection_profile_col_gap", "params": ZONE_SEGMENTATION_PARAMS},
-                "konsern_detection": {"method": "col_gap_page_count", "min_gaps_per_page": 4, "min_pages": 5,
-                                      "calibration": {"n_entities": 50, "n_konsern": 2, "precision": 1.0, "recall": 1.0, "date": "2026-04-11"}},
+                "platform_id": {
+                    "method": "footer_avg_hash",
+                    "hamming_threshold": 5,
+                    "calibration": PLATFORM_HASH_CALIBRATION,
+                },
+                "zone_segmentation": {
+                    "method": "projection_profile_col_gap",
+                    "params": ZONE_SEGMENTATION_PARAMS,
+                },
+                "konsern_detection": {
+                    "method": "col_gap_page_count",
+                    "min_gaps_per_page": 4,
+                    "min_pages": 5,
+                    "calibration": {
+                        "n_entities": 50,
+                        "n_konsern": 2,
+                        "precision": 1.0,
+                        "recall": 1.0,
+                        "date": "2026-04-11",
+                    },
+                },
             },
             "accuracy": ACCURACY_REPORT,
         },
@@ -401,5 +438,5 @@ def build_manifest(pdf_bytes: bytes, orgnr: str | None = None, year: int | None 
         },
         "company_height_groups": {str(h): pg_list for h, pg_list in sorted(height_groups.items())},
         "pages": pages,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
     }

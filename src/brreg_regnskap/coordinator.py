@@ -19,17 +19,19 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
+import pyarrow as pa  # type: ignore[import-untyped]
 import structlog
 
 from brreg_regnskap.api.models import ManifestRecord
-from brreg_regnskap.config import Settings
 from brreg_regnskap.duckgcs import connect, to_gcs
 from brreg_regnskap.manifest import MANIFEST_SCHEMA
 from brreg_regnskap.orderflow import OrderflowManager
 from brreg_regnskap.storage import StorageBackend
+
+if TYPE_CHECKING:
+    from brreg_regnskap.config import Settings
 
 logger = structlog.get_logger()
 
@@ -42,7 +44,7 @@ class Coordinator:
         self._key_file = key_file
         self._is_gcs = settings.storage_path.startswith("gs://")
 
-    def _con(self):
+    def _con(self) -> Any:
         return connect(self._key_file, gcs=self._is_gcs)
 
     def drain_holding(self) -> int:
@@ -152,7 +154,8 @@ class Coordinator:
                 )
             else:
                 con.execute(
-                    f"COPY (SELECT * FROM new_records) TO '{tmp}' (FORMAT parquet, COMPRESSION zstd)"
+                    f"COPY (SELECT * FROM new_records) TO '{tmp}' "
+                    "(FORMAT parquet, COMPRESSION zstd)"
                 )
         finally:
             con.close()

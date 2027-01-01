@@ -19,8 +19,8 @@ import base64
 import logging
 from dataclasses import dataclass
 
-import fitz
-import requests
+import fitz  # type: ignore[import-untyped]
+import requests  # type: ignore[import-untyped]
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
@@ -49,14 +49,14 @@ class CloudVisionOCR:
         credentials_path: str | None = None,
     ):
         if credentials_path:
-            self._creds = service_account.Credentials.from_service_account_file(
+            self._creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
                 credentials_path, scopes=["https://www.googleapis.com/auth/cloud-platform"])
         else:
             import google.auth
             self._creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         self._creds.refresh(Request())
 
-    def _refresh(self):
+    def _refresh(self) -> None:
         if not self._creds.valid:
             self._creds.refresh(Request())
 
@@ -74,7 +74,10 @@ class CloudVisionOCR:
         }
         resp = requests.post(
             VISION_URL,
-            headers={"Authorization": f"Bearer {self._creds.token}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self._creds.token}",
+                "Content-Type": "application/json",
+            },
             json=body,
             timeout=120,
         )
@@ -111,14 +114,14 @@ class CloudVisionOCR:
 
             if len(batch_images) >= BATCH_LIMIT:
                 results = self._ocr_batch(batch_images)
-                for idx, text in zip(batch_indices, results):
+                for idx, text in zip(batch_indices, results, strict=False):
                     all_text[idx] = text
                 batch_indices = []
                 batch_images = []
 
         if batch_images:
             results = self._ocr_batch(batch_images)
-            for idx, text in zip(batch_indices, results):
+            for idx, text in zip(batch_indices, results, strict=False):
                 all_text[idx] = text
 
         total_chars = sum(len(t) for t in all_text)

@@ -341,7 +341,7 @@ def coordinate(
     resets the collector cursor.
     """
     _configure_logging(log_level)
-    settings = Settings(storage_path=storage_path, log_level=log_level)  # type: ignore[arg-type]
+    settings = Settings(storage_path=storage_path, log_level=log_level)
 
     from brreg_regnskap.coordinator import Coordinator
     from brreg_regnskap.storage import StorageBackend
@@ -449,7 +449,7 @@ def _last_patch_date(storage: StorageBackend, settings: Settings) -> str:
         data = json.loads(raw)
         cursor = data.get("last_patch_date", "")
         if cursor:
-            return cursor
+            return str(cursor)
     if storage.exists(settings.etag_path):
         raw = storage.read_bytes(settings.etag_path)
         data = json.loads(raw)

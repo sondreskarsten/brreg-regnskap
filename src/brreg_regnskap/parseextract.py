@@ -13,9 +13,8 @@ Usage:
 from __future__ import annotations
 
 import time
-from typing import BinaryIO
 
-import requests
+import requests  # type: ignore[import-untyped]
 
 DEFAULT_TIMEOUT = (10, 300)
 POLL_TIMEOUT = (10, 60)
@@ -44,7 +43,11 @@ class ParseExtractClient:
 
     def extract_bytes(self, pdf_bytes: bytes, filename: str = "document.pdf") -> list[str]:
         files = {"file": (filename, pdf_bytes, "application/pdf")}
-        payload = {"pdf_option": self._pdf_option, "inline_images": "False", "get_base64_images": "False"}
+        payload = {
+            "pdf_option": self._pdf_option,
+            "inline_images": "False",
+            "get_base64_images": "False",
+        }
         resp = requests.post(
             f"{self._base_url}/pdf-parse",
             files=files,
@@ -75,7 +78,7 @@ class ParseExtractClient:
             return self.extract_bytes(f.read(), filename=path.rsplit("/", 1)[-1])
 
     def _poll_job(self, job_id: str) -> list[str]:
-        for attempt in range(self._max_poll_attempts):
+        for _ in range(self._max_poll_attempts):
             time.sleep(self._poll_interval)
             resp = requests.get(
                 f"{self._base_url}/fetchoutput?job_id={job_id}",
@@ -93,4 +96,6 @@ class ParseExtractClient:
             if status == "failed":
                 raise ParseExtractError(f"Job {job_id} failed")
 
-        raise ParseExtractError(f"Job {job_id} timed out after {self._max_poll_attempts * self._poll_interval}s")
+        raise ParseExtractError(
+            f"Job {job_id} timed out after {self._max_poll_attempts * self._poll_interval}s"
+        )

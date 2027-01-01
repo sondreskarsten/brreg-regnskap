@@ -269,7 +269,9 @@ class SyncEngine:
                 break
 
             try:
-                years = await self._throttled_request(client.fetch_years, orgnr, limiter=self._pdf_limiter)
+                years = await self._throttled_request(
+                    client.fetch_years, orgnr, limiter=self._pdf_limiter
+                )
             except Exception as exc:
                 logger.warning("years_api_failed", orgnr=orgnr, error=str(exc))
                 continue
@@ -353,7 +355,9 @@ class SyncEngine:
 
         # ── PDF ──────────────────────────────────────────────────
         try:
-            pdf_data = await self._throttled_request(client.download_pdf, orgnr, year, limiter=self._pdf_limiter)
+            pdf_data = await self._throttled_request(
+                client.download_pdf, orgnr, year, limiter=self._pdf_limiter
+            )
         except Exception as exc:
             logger.warning("pdf_failed", orgnr=orgnr, year=year, error=str(exc))
             self._stats["failed"] += 1
@@ -388,7 +392,9 @@ class SyncEngine:
 
         if json_too:
             try:
-                raw_json = await self._throttled_request(client.fetch_regnskap_raw, orgnr, limiter=self._json_limiter)
+                raw_json = await self._throttled_request(
+                    client.fetch_regnskap_raw, orgnr, limiter=self._json_limiter
+                )
             except Exception as exc:
                 logger.warning("json_failed", orgnr=orgnr, error=str(exc))
                 json_error = str(exc)[:500]

@@ -276,6 +276,7 @@ class ManifestManager:
         all tables into memory simultaneously. Handles 5M+ rows within 2Gi.
         """
         import tempfile
+
         import duckdb
 
         with tempfile.TemporaryDirectory() as tmpdir:

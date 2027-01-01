@@ -37,11 +37,11 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
-import fitz
-import requests
+import fitz  # type: ignore[import-untyped]
+import requests  # type: ignore[import-untyped]
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
@@ -94,14 +94,14 @@ NOTES RULES:
 - note_flags: derived signals scanned across ALL notes and årsberetning.
 - revisjon.konklusjon: "uten_forbehold", "med_forbehold", "negativ", "kan_ikke_uttale_seg", or null if fravalgt.
 - revisjon.presisering: any emphasis of matter text (e.g., "vesentlig usikkerhet knyttet til fortsatt drift"), null if none.
-- note_flags.klientmidler_forskrift: if klientmidler found, set to the regulatory reference ("meglerforskriften", "inkassoforskriften", "advokatforskriften") or "unspecified" if no forskrift cited."""
+- note_flags.klientmidler_forskrift: if klientmidler found, set to the regulatory reference ("meglerforskriften", "inkassoforskriften", "advokatforskriften") or "unspecified" if no forskrift cited."""  # noqa: E501
 
 
 @dataclass
 class GeminiResult:
     orgnr: str
     year: int
-    raw_json: dict
+    raw_json: dict[str, Any]
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
@@ -109,33 +109,38 @@ class GeminiResult:
 
     @property
     def split_page(self) -> int:
-        return self.raw_json.get("split", {}).get("brreg_last_page", 0)
+        last_page: int = self.raw_json.get("split", {}).get("brreg_last_page", 0)
+        return last_page
 
     @property
-    def meta(self) -> dict:
-        return self.raw_json.get("meta", {})
+    def meta(self) -> dict[str, Any]:
+        meta: dict[str, Any] = self.raw_json.get("meta", {})
+        return meta
 
     @property
-    def brreg(self) -> dict | None:
+    def brreg(self) -> dict[str, Any] | None:
         return self.raw_json.get("brreg")
 
     @property
-    def company(self) -> dict | None:
+    def company(self) -> dict[str, Any] | None:
         return self.raw_json.get("company")
 
     @property
-    def notes(self) -> dict:
-        return self.raw_json.get("note_flags", {})
+    def notes(self) -> dict[str, Any]:
+        flags: dict[str, Any] = self.raw_json.get("note_flags", {})
+        return flags
 
     @property
-    def noter(self) -> list[dict]:
-        return self.raw_json.get("noter", [])
+    def noter(self) -> list[dict[str, Any]]:
+        noter: list[dict[str, Any]] = self.raw_json.get("noter", [])
+        return noter
 
     @property
-    def revisjon(self) -> dict:
-        return self.raw_json.get("revisjon", {})
+    def revisjon(self) -> dict[str, Any]:
+        revisjon: dict[str, Any] = self.raw_json.get("revisjon", {})
+        return revisjon
 
-    def to_flat_row(self, section: str = "company") -> dict:
+    def to_flat_row(self, section: str = "company") -> dict[str, Any]:
         src = self.company if section == "company" else self.brreg
         row = {"orgnr": self.orgnr, "year": self.year, "section": section,
                "split_page": self.split_page, "n_pages": self.n_pages}
@@ -148,7 +153,7 @@ class GeminiResult:
         row["gemini_cost_usd"] = self.cost_usd
         return row
 
-    def to_rows(self) -> list[dict]:
+    def to_rows(self) -> list[dict[str, Any]]:
         rows = []
         for section in ["brreg", "company"]:
             src = self.brreg if section == "brreg" else self.company
@@ -166,7 +171,7 @@ class GeminiResult:
         return rows
 
 
-def _prepare_pdf_content(pdf_bytes: bytes) -> tuple[list[dict], int]:
+def _prepare_pdf_content(pdf_bytes: bytes) -> tuple[list[dict[str, Any]], int]:
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     n_pages = doc.page_count
     doc.close()
@@ -191,7 +196,7 @@ class GeminiExtractor:
         max_output_tokens: int = 8192,
     ):
         if credentials_path:
-            self._creds = service_account.Credentials.from_service_account_file(
+            self._creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
                 credentials_path, scopes=["https://www.googleapis.com/auth/cloud-platform"])
         else:
             import google.auth
@@ -208,11 +213,11 @@ class GeminiExtractor:
             f"publishers/google/models/{model}:generateContent"
         )
 
-    def _refresh_if_needed(self):
+    def _refresh_if_needed(self) -> None:
         if not self._creds.valid:
             self._creds.refresh(Request())
 
-    def classify_pdf(self, pdf_bytes: bytes) -> list[dict]:
+    def classify_pdf(self, pdf_bytes: bytes) -> list[dict[str, Any]]:
         self._refresh_if_needed()
         content, _ = _prepare_pdf_content(pdf_bytes)
         classify_prompt = (
@@ -235,14 +240,21 @@ class GeminiExtractor:
         }
         resp = requests.post(
             self._url,
-            headers={"Authorization": f"Bearer {self._creds.token}", "Content-Type": "application/json"},
-            json=body, timeout=60,
+            headers={
+                "Authorization": f"Bearer {self._creds.token}",
+                "Content-Type": "application/json",
+            },
+            json=body,
+            timeout=60,
         )
         resp.raise_for_status()
-        return json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+        parsed: list[dict[str, Any]] = json.loads(
+            resp.json()["candidates"][0]["content"]["parts"][0]["text"],
+        )
+        return parsed
 
     def extract_pdf(self, pdf_bytes: bytes, orgnr: str, year: int,
-                    manifest: list[dict] | None = None) -> GeminiResult:
+                    manifest: list[dict[str, Any]] | None = None) -> GeminiResult:
         self._refresh_if_needed()
         content, n_pages = _prepare_pdf_content(pdf_bytes)
 
@@ -261,10 +273,17 @@ class GeminiExtractor:
         numbered = "\n\n".join(
             f"=== PAGE {i+1} ===\n{page}" for i, page in enumerate(ocr_pages)
         )
-        parts = [{"text": f"OCR text from a Norwegian årsregnskap PDF ({n_pages} pages):\n\n{numbered}\n\n{PROMPT}"}]
+        parts = [
+            {
+                "text": f"OCR text from a Norwegian årsregnskap PDF ({n_pages} pages):\n\n"
+                f"{numbered}\n\n{PROMPT}"
+            }
+        ]
         return self._call_gemini(parts, orgnr, year, n_pages)
 
-    def _call_gemini(self, parts: list[dict], orgnr: str, year: int, n_pages: int) -> GeminiResult:
+    def _call_gemini(
+        self, parts: list[dict[str, Any]], orgnr: str, year: int, n_pages: int
+    ) -> GeminiResult:
         body = {
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
@@ -276,7 +295,10 @@ class GeminiExtractor:
 
         resp = requests.post(
             self._url,
-            headers={"Authorization": f"Bearer {self._creds.token}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self._creds.token}",
+                "Content-Type": "application/json",
+            },
             json=body,
             timeout=120,
         )

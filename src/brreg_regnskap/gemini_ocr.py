@@ -16,12 +16,11 @@ Usage:
 from __future__ import annotations
 
 import base64
-import json
 import logging
 from dataclasses import dataclass
 
-import fitz
-import requests
+import fitz  # type: ignore[import-untyped]
+import requests  # type: ignore[import-untyped]
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
@@ -29,10 +28,12 @@ logger = logging.getLogger(__name__)
 
 OCR_PROMPT = (
     "You are a precision OCR transcription engine. "
-    "Transcribe ALL text from this scanned Norwegian financial document exactly as it appears on each page. "
+    "Transcribe ALL text from this scanned Norwegian financial document "
+    "exactly as it appears on each page. "
     "Separate pages with '---PAGE BREAK---'.\n\n"
     "Rules:\n"
-    "- Transcribe character by character. Do NOT correct, rephrase, translate, or normalize any text.\n"
+    "- Transcribe character by character. "
+    "Do NOT correct, rephrase, translate, or normalize any text.\n"
     "- Preserve all Norwegian characters exactly: æ, ø, å, Æ, Ø, Å.\n"
     "- Preserve all numbers exactly as printed, including thousand separators and decimal commas.\n"
     "- For tables: output each row on a single line using | as column separator. "
@@ -69,7 +70,7 @@ class GeminiOCR:
         model: str = "gemini-2.5-flash",
     ):
         if credentials_path:
-            self._creds = service_account.Credentials.from_service_account_file(
+            self._creds = service_account.Credentials.from_service_account_file(  # type: ignore[no-untyped-call]
                 credentials_path, scopes=["https://www.googleapis.com/auth/cloud-platform"])
         else:
             import google.auth
@@ -91,16 +92,28 @@ class GeminiOCR:
         doc.close()
 
         parts = [
-            {"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(pdf_bytes).decode()}},
+            {
+                "inlineData": {
+                    "mimeType": "application/pdf",
+                    "data": base64.b64encode(pdf_bytes).decode(),
+                }
+            },
             {"text": OCR_PROMPT},
         ]
 
         resp = requests.post(
             self._url,
-            headers={"Authorization": f"Bearer {self._creds.token}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self._creds.token}",
+                "Content-Type": "application/json",
+            },
             json={
                 "contents": [{"role": "user", "parts": parts}],
-                "generationConfig": {"maxOutputTokens": 65536, "temperature": 0, "thinkingConfig": {"thinkingBudget": 0}},
+                "generationConfig": {
+                    "maxOutputTokens": 65536,
+                    "temperature": 0,
+                    "thinkingConfig": {"thinkingBudget": 0},
+                },
             },
             timeout=180,
         )

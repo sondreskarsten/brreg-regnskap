@@ -13,7 +13,8 @@ Usage:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -83,15 +84,17 @@ def _context_window(text: str, keyword: str, radius: int = 500) -> str | None:
 
 
 def extract_notes(orgnr: str, year: int, pages: list[str] | str) -> NoteExtraction:
-    if isinstance(pages, list):
-        full = "\n\n".join(pages)
-    else:
-        full = pages
+    full = "\n\n".join(pages) if isinstance(pages, list) else pages
 
     low = full.lower()
     result = NoteExtraction(orgnr=orgnr, year=year)
 
-    if "klientmidl" in low or "klientinnskudd" in low or "klientkonto" in low or "klientansvar" in low:
+    if (
+        "klientmidl" in low
+        or "klientinnskudd" in low
+        or "klientkonto" in low
+        or "klientansvar" in low
+    ):
         result.has_klientmidler = True
         result.klientmidler_amount = (
             _find_table_amount(full, "Klientinnskudd")
@@ -103,7 +106,9 @@ def extract_notes(orgnr: str, year: int, pages: list[str] | str) -> NoteExtracti
             or _find_table_amount(full, "Klientgjeld", signed=True)
         )
         if result.klientmidler_amount and result.klientansvar_amount:
-            result.klientkonto_balance = result.klientmidler_amount - abs(result.klientansvar_amount)
+            result.klientkonto_balance = result.klientmidler_amount - abs(
+                result.klientansvar_amount
+            )
 
         ctx = (
             _context_window(full, "klientmidl")
@@ -146,7 +151,7 @@ def extract_notes(orgnr: str, year: int, pages: list[str] | str) -> NoteExtracti
     return result
 
 
-def extractions_to_rows(extractions: list[NoteExtraction]) -> list[dict]:
+def extractions_to_rows(extractions: list[NoteExtraction]) -> list[dict[str, Any]]:
     rows = []
     for e in extractions:
         d = asdict(e)
